@@ -2,6 +2,15 @@
 
 All notable changes to Meditate are documented here.
 
+## Unreleased
+
+### Added
+
+- `[llm] schema_in_prompt` (default `false`) also writes the output schema into the
+  system prompt. An Anthropic-compatible server such as Ollama can accept
+  `output_config.format` and ignore it, which left the model with no statement of the
+  fields to return. The added text counts toward the input budget.
+
 ## 0.6.0 - 2026-08-24
 
 Meditate v0.6.0 defines kindex's additive nodes as a read-only analysis target class and

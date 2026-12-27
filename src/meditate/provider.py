@@ -10,7 +10,7 @@ from typing import Any, Protocol, cast
 
 from .config import Config
 from .models import RunUsage
-from .util import fail
+from .util import canonical_json_bytes, fail
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,18 @@ def _env_file(path: Path | None) -> dict[str, str]:
             fail("invalid_env_file", f"Invalid variable name on line {line_no} in {path}")
         values[name] = value
     return values
+
+
+def effective_system_prompt(config: Config, prompt: str, schema: dict[str, Any]) -> str:
+    """The system prompt as sent: what is hashed for provenance and counted for budget."""
+
+    if not config.llm.schema_in_prompt:
+        return prompt
+    return (
+        prompt + "\n\nReturn exactly one JSON object and nothing else: no prose and no code fence. "
+        "It must validate against this JSON Schema, with every required key present and no "
+        "other keys:\n" + canonical_json_bytes(schema).decode("utf-8").strip()
+    )
 
 
 def resolve_anthropic_key(config: Config) -> tuple[SecretValue, tuple[str, ...]]:

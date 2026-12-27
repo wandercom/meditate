@@ -643,6 +643,20 @@ usage. Low-ranked events are removed until the configured budget fits; older
 evidence is represented through a reserved temporal-breadth sample rather than a
 hard cutoff.
 
+The Anthropic SDK also reads `ANTHROPIC_BASE_URL`, so a run can use another server
+that speaks the same API. Some of them accept a structured-output request and
+ignore it, and the run then fails with `analyst_schema` or `invalid_model_json`. Set
+`schema_in_prompt = true` under `[llm]` to state the schema in the prompt as well.
+Local validation is the same either way. For Ollama:
+
+```bash
+ANTHROPIC_BASE_URL=http://localhost:11434 ANTHROPIC_API_KEY=ollama \
+  meditate plan --model deepseek-v4.1-flash:cloud
+```
+
+A `:cloud` model runs on Ollama's servers, so the sanitized packet goes there
+instead of to Anthropic.
+
 ## Cron
 
 Meditate prints a cron entry; it does not silently edit your crontab:

@@ -16,9 +16,9 @@ from typing import Any
 from . import plan as plan_module
 from .analyst import (
     ANALYST_PARSER_VERSION,
-    ANALYST_PROMPT,
     ANALYST_PROMPT_VERSION,
     analysis_summary,
+    analyst_system_prompt,
 )
 from .config import Config, with_archived_target_selection
 from .imports import build_import_graph
@@ -604,7 +604,7 @@ def apply_run(
                 "prompt_version_drift",
                 "Plan prompt version differs from the local planner; generate a new plan",
             )
-        if plan.get("prompt_sha256") != sha256_text(plan_module.SYSTEM_PROMPT):
+        if plan.get("prompt_sha256") != sha256_text(plan_module.plan_system_prompt(config)):
             fail(
                 "prompt_sha256_drift",
                 "Plan prompt hash differs from the local planner; generate a new plan",
@@ -616,7 +616,8 @@ def apply_run(
             and (
                 semantic_analysis.get("parser_version") != ANALYST_PARSER_VERSION
                 or semantic_analysis.get("prompt_version") != ANALYST_PROMPT_VERSION
-                or semantic_analysis.get("prompt_sha256") != sha256_text(ANALYST_PROMPT)
+                or semantic_analysis.get("prompt_sha256")
+                != sha256_text(analyst_system_prompt(config))
             )
         ):
             fail(

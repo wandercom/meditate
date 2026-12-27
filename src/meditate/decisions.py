@@ -16,9 +16,9 @@ from .plan import (
     MAX_DECISION_DEPTH,
     PARSER_VERSION,
     PLAN_PROMPT_VERSION,
-    SYSTEM_PROMPT,
     create_plan,
     inspection_from_frozen_packet,
+    plan_system_prompt,
 )
 from .provider import Provider
 from .redact import sanitize_text, surviving_high_confidence
@@ -246,8 +246,8 @@ def _frozen_context(
         or manifest.get("parser_version") != PARSER_VERSION
         or plan.get("prompt_version") != PLAN_PROMPT_VERSION
         or manifest.get("prompt_version") != PLAN_PROMPT_VERSION
-        or plan.get("prompt_sha256") != sha256_text(SYSTEM_PROMPT)
-        or manifest.get("prompt_sha256") != sha256_text(SYSTEM_PROMPT)
+        or plan.get("prompt_sha256") != sha256_text(plan_system_prompt(config))
+        or manifest.get("prompt_sha256") != sha256_text(plan_system_prompt(config))
         or plan.get("provider") != config.llm.provider
         or plan.get("model") != config.llm.model
     ):

@@ -17,9 +17,11 @@ from typing import Any, TypeGuard
 
 from .analyst import (
     ANALYST_PARSER_VERSION,
+    ANALYST_PROMPT,
     ANALYST_PROMPT_VERSION,
     AnalysisResult,
     analysis_summary,
+    analyst_system_prompt,
     merge_candidate_clusters,
     run_analysis,
 )
@@ -38,7 +40,7 @@ from .models import (
     TargetDocument,
     ValidatedPlan,
 )
-from .provider import Provider, create_provider
+from .provider import Provider, create_provider, effective_system_prompt
 from .redact import sanitize_text, surviving_high_confidence
 from .segment import (
     is_claude_rules_target,
@@ -573,6 +575,10 @@ PLAN_SCHEMA: dict[str, Any] = {
 }
 
 
+def plan_system_prompt(config: Config) -> str:
+    return effective_system_prompt(config, SYSTEM_PROMPT, PLAN_SCHEMA)
+
+
 def _schema_for_packet(_packet: dict[str, Any]) -> dict[str, Any]:
     """Return a stable structural grammar; packet membership is checked locally."""
 
@@ -1013,7 +1019,15 @@ def _packet(
     candidate_clusters: tuple[CandidateCluster, ...] | None = None,
     semantic_analysis: dict[str, Any] | None = None,
     required_event_ids: frozenset[str] = frozenset(),
+    for_analyst: bool = False,
 ) -> tuple[dict[str, Any], bytes, dict[str, Any], int, tuple[str, ...]]:
+    # Evidence for either stage is fitted against the planner's prompt, the larger
+    # of the two. Text the configuration adds is charged as the stage sends it.
+    added_prompt_bytes = (
+        len(analyst_system_prompt(config).encode("utf-8")) - len(ANALYST_PROMPT.encode("utf-8"))
+        if for_analyst
+        else len(plan_system_prompt(config).encode("utf-8")) - len(SYSTEM_PROMPT.encode("utf-8"))
+    )
     selected = list(inspection.selected_events)
     full_target_data = _sanitized_directives(inspection.targets, config)
     imported_data = _sanitized_imports(inspection)
@@ -1120,7 +1134,10 @@ def _packet(
         data = canonical_json_bytes(packet)
         plan_schema = _schema_for_packet(packet)
         estimate = (
-            len(SYSTEM_PROMPT.encode("utf-8")) + len(data) + len(canonical_json_bytes(plan_schema))
+            len(SYSTEM_PROMPT.encode("utf-8"))
+            + added_prompt_bytes
+            + len(data)
+            + len(canonical_json_bytes(plan_schema))
         )
         limit = min(config.llm.max_input_tokens, config.llm.max_total_input_tokens)
         if estimate <= limit:
@@ -2898,7 +2915,7 @@ def create_plan(
                 _analysis_schema,
                 _analysis_estimate,
                 analysis_dropped,
-            ) = _packet(result, config, restrict_to_candidates=False)
+            ) = _packet(result, config, restrict_to_candidates=False, for_analyst=True)
             analysis_event_ids = {
                 str(item["id"])
                 for item in analysis_packet.get("evidence_events_oldest_to_newest", [])
@@ -2976,7 +2993,7 @@ def create_plan(
         packet_bytes = canonical_json_bytes(packet)
         plan_schema = _schema_for_packet(packet)
         estimate = (
-            len(SYSTEM_PROMPT.encode("utf-8"))
+            len(plan_system_prompt(config).encode("utf-8"))
             + len(packet_bytes)
             + len(canonical_json_bytes(plan_schema))
         )
@@ -3037,7 +3054,7 @@ def create_plan(
     if build_import_graph(config).public_dict() != import_graph_before:
         fail("import_graph_drift", "Claude import graph changed before the provider call")
     raw_text, planner_usage = chosen_provider.complete(
-        system=SYSTEM_PROMPT,
+        system=plan_system_prompt(config),
         payload=packet_bytes.decode("utf-8"),
         schema=plan_schema,
     )
@@ -3274,7 +3291,7 @@ def create_plan(
             change["minimum_apply_mode"] = "unattended"
         for suggestion in normalized_suggestions:
             suggestion["minimum_apply_mode"] = "unattended"
-    prompt_sha256 = sha256_text(SYSTEM_PROMPT)
+    prompt_sha256 = sha256_text(plan_system_prompt(config))
     semantic_verification = (
         dict(SEMANTIC_VERIFICATION)
         if changed_count

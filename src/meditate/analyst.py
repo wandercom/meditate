@@ -21,7 +21,7 @@ from typing import Any
 from .candidates import CandidateCluster
 from .config import Config
 from .models import EvidenceEvent, InspectionResult, RunUsage
-from .provider import Provider
+from .provider import Provider, effective_system_prompt
 from .redact import sanitize_text, surviving_high_confidence
 from .segment import normalize_directive
 from .util import (
@@ -502,6 +502,10 @@ def _validate_analysis_partially(
     return tuple(accepted), tuple(rejected)
 
 
+def analyst_system_prompt(config: Config) -> str:
+    return effective_system_prompt(config, ANALYST_PROMPT, ANALYST_SCHEMA)
+
+
 def _cache_key(config: Config, packet: dict[str, Any], provider: Provider) -> str:
     return sha256_bytes(
         canonical_json_bytes(
@@ -509,7 +513,7 @@ def _cache_key(config: Config, packet: dict[str, Any], provider: Provider) -> st
                 "schema_version": SCHEMA_VERSION,
                 "parser_version": ANALYST_PARSER_VERSION,
                 "prompt_version": ANALYST_PROMPT_VERSION,
-                "prompt_sha256": sha256_text(ANALYST_PROMPT),
+                "prompt_sha256": sha256_text(analyst_system_prompt(config)),
                 "schema_sha256": sha256_bytes(canonical_json_bytes(ANALYST_SCHEMA)),
                 "provider": provider.name,
                 "requested_model": provider.model,
@@ -579,7 +583,7 @@ def run_analysis(
     analysis_packet.pop("decision_lineage", None)
     packet_bytes = canonical_json_bytes(analysis_packet)
     estimate = (
-        len(ANALYST_PROMPT.encode("utf-8"))
+        len(analyst_system_prompt(config).encode("utf-8"))
         + len(packet_bytes)
         + len(canonical_json_bytes(ANALYST_SCHEMA))
     )
@@ -623,7 +627,7 @@ def run_analysis(
         cache_hit = True
     else:
         raw_text, usage = provider.complete(
-            system=ANALYST_PROMPT,
+            system=analyst_system_prompt(config),
             payload=packet_bytes.decode("utf-8"),
             schema=ANALYST_SCHEMA,
         )
@@ -653,7 +657,7 @@ def run_analysis(
                 "model_id": model_id,
                 "parser_version": ANALYST_PARSER_VERSION,
                 "prompt_version": ANALYST_PROMPT_VERSION,
-                "prompt_sha256": sha256_text(ANALYST_PROMPT),
+                "prompt_sha256": sha256_text(analyst_system_prompt(config)),
                 "packet_sha256": sha256_bytes(packet_bytes),
                 "response_sha256": sha256_bytes(canonical_json_bytes(response)),
                 "response": response,
@@ -679,7 +683,7 @@ def run_analysis(
         "model_id": model_id,
         "parser_version": ANALYST_PARSER_VERSION,
         "prompt_version": ANALYST_PROMPT_VERSION,
-        "prompt_sha256": sha256_text(ANALYST_PROMPT),
+        "prompt_sha256": sha256_text(analyst_system_prompt(config)),
         "packet_sha256": sha256_bytes(packet_bytes),
         "cache_key": cache_key,
         "cache_hit": cache_hit,

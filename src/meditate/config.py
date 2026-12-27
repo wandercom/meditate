@@ -69,6 +69,9 @@ class LLMConfig:
     # Drafter call. Stable Analyst results are content-addressed and reused.
     max_calls: int = 2
     timeout_seconds: int = 300
+    # Also state the output schema in the system prompt, for an endpoint that
+    # accepts `output_config.format` and ignores it.
+    schema_in_prompt: bool = False
 
 
 @dataclass(frozen=True)
@@ -221,6 +224,9 @@ max_total_input_tokens = 160000
 max_total_output_tokens = 16384
 max_calls = 2
 timeout_seconds = 300
+# Also write the output schema into the prompt. Turn it on for an
+# Anthropic-compatible endpoint that ignores structured outputs, such as Ollama.
+schema_in_prompt = false
 
 [safety]
 protected_headings = []
@@ -391,6 +397,7 @@ def load_config(path: Path | None = None) -> Config:
         ),
         max_calls=_positive(llm_raw.get("max_calls", 2), "llm.max_calls"),
         timeout_seconds=_positive(llm_raw.get("timeout_seconds", 300), "llm.timeout_seconds"),
+        schema_in_prompt=_boolean(llm_raw.get("schema_in_prompt", False), "llm.schema_in_prompt"),
     )
     if llm.provider != "anthropic":
         fail("unsupported_provider", "This release supports provider = 'anthropic' only")
